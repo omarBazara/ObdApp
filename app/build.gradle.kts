@@ -14,6 +14,10 @@ android {
         versionCode = 1
         versionName = "1.0"
     }
+    signingConfigs {
+        // توقيع ثابت للتجربة، حتى تتثبت التحديثات فوق النسخة السابقة
+        getByName("debug") { storeFile = file("debug.keystore") }
+    }
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -22,6 +26,7 @@ android {
     kotlinOptions { jvmTarget = "17" }
 }
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")

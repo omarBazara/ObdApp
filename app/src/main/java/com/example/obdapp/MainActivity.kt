@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -38,7 +39,7 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 MaterialTheme(colorScheme = darkColorScheme()) {
                     Surface(Modifier.fillMaxSize()) {
-                        var open by remember { mutableStateOf<String?>(null) }
+                        var open by rememberSaveable { mutableStateOf<String?>(null) }
                         Surface(Modifier.safeDrawingPadding()) {
                             val id = open
                             if (id == null) DashboardScreen(vm, ::onConnect) { open = it }

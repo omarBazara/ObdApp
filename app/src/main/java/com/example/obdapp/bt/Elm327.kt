@@ -57,50 +57,19 @@ class Elm327 {
         }
     }
 
-    private fun lines(raw: String) = raw.split('\n').map { it.replace(" ", "") }.filter { it.isNotEmpty() }
-
     suspend fun read(spec: ReadingSpec): Double? {
-        val header = "41" + spec.pid.substring(2)
-        val line = lines(send(spec.pid)).firstOrNull { it.startsWith(header) }
-        if (line != null && line.length >= 4 + spec.bytes * 2) {
-            val data = line.substring(4, 4 + spec.bytes * 2).chunked(2).mapNotNull { it.toIntOrNull(16) }
-            return if (data.size == spec.bytes) spec.calc(data.toIntArray()) else null
-        }
+        val value = ObdParser.value(spec, send(spec.pid))
         // السيارات القديمة: الجهد من القطعة نفسها
-        if (spec.pid == "0142") return send("ATRV").trim().removeSuffix("V").toDoubleOrNull()
-        return null
+        if (value == null && spec.pid == "0142") return send("ATRV").trim().removeSuffix("V").toDoubleOrNull()
+        return value
     }
 
-    suspend fun readVin(): String? {
-        val all = lines(send("0902", 5000))
-        val hex = if (all.any { ':' in it }) {
-            all.filter { ':' in it }.joinToString("") { it.substringAfter(':') }
-                .substringAfter("4902", "").drop(2)
-        } else {
-            all.filter { it.startsWith("4902") }.joinToString("") { it.drop(6) }
-        }
-        val vin = hex.chunked(2).mapNotNull { it.toIntOrNull(16) }
-            .filter { it in 48..57 || it in 65..90 }
-            .map { it.toChar() }.joinToString("").take(17)
-        return vin.takeIf { it.length == 17 }
-    }
+    suspend fun readVin(): String? = ObdParser.vin(send("0902", 5000))
 
     /** null = فشلت القراءة، قائمة فاضية = ما فيه أعطال */
-    suspend fun readDtcs(): List<String>? {
-        val all = lines(send("03", 8000))
-        if (all.any { it.contains("NODATA") }) return emptyList()
-        val multi = all.filter { ':' in it }.joinToString("") { it.substringAfter(':') }
-        val messages = (all.filter { ':' !in it } + multi).filter { it.startsWith("43") }
-        if (messages.isEmpty()) return null
-        return messages.flatMap { m -> m.drop(if (isCan) 4 else 2).chunked(4) }
-            .filter { it.length == 4 && it != "0000" }
-            .mapNotNull { code ->
-                val first = code[0].digitToIntOrNull(16) ?: return@mapNotNull null
-                "PCBU"[first shr 2].toString() + (first and 3) + code.substring(1)
-            }.distinct()
-    }
+    suspend fun readDtcs(): List<String>? = ObdParser.dtcs(send("03", 8000), isCan)
 
-    suspend fun clearDtcs(): Boolean = send("04", 8000).replace(" ", "").contains("44")
+    suspend fun clearDtcs(): Boolean = ObdParser.cleared(send("04", 8000))
 
     fun close() {
         try { socket?.close() } catch (_: IOException) {}

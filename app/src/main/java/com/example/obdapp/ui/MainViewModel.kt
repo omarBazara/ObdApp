@@ -102,19 +102,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun pollLoop() {
         val misses = mutableMapOf<String, Int>()
         var lastSave = 0L
+        var cycle = 0
         while (currentCoroutineContext().isActive) {
             // نقرأ فقط ما في قائمة المتابعة، ومعها الدورات
             val wanted = (groups.value.flatMap { it.pidList() } + "010C").distinct()
             for (pid in wanted) {
                 val spec = ObdCatalog.specs[pid] ?: continue
-                if ((misses[pid] ?: 0) >= 3) continue
+                // غير المدعوم نعيد تجربته كل فترة
+                if ((misses[pid] ?: 0) >= 3 && cycle % 50 != 0) continue
                 val v = elm.read(spec)
-                if (v == null) misses[pid] = (misses[pid] ?: 0) + 1
-                else {
+                if (v == null) {
+                    misses[pid] = (misses[pid] ?: 0) + 1
+                    live.value = live.value - pid
+                } else {
                     misses[pid] = 0
                     live.value = live.value + (pid to LiveReading(pid, v, spec.unit))
                 }
             }
+            live.value = live.value.filterKeys { it in wanted }
+            cycle++
             val running = (live.value["010C"]?.value ?: 0.0) > 400
             live.value.values.firstOrNull {
                 ObdCatalog.evaluateLevel(it.pid, it.value, running) == AlertLevel.CRITICAL
@@ -122,7 +128,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
             val vin = active.value?.vin
             val now = System.currentTimeMillis()
-            if (vin != null && now - lastSave >= 5000) {
+            if (vin != null && now - lastSave >= 5000 && live.value.isNotEmpty()) {
                 dao.insertReadings(live.value.values.map {
                     ReadingHistoryEntity(vin = vin, pid = it.pid, value = it.value, timestamp = now)
                 })
@@ -156,7 +162,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun export() = viewModelScope.launch {
-        val car = active.value ?: return@launch
+        val car = active.value
+        if (car == null) {
+            status.value = "اختر سيارة قبل التصدير"
+            return@launch
+        }
         val app = getApplication<Application>()
         val rows = dao.allReadings(car.vin)
         val file = withContext(Dispatchers.IO) {
