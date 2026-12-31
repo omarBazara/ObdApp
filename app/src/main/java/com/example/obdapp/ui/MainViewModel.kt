@@ -17,6 +17,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+val FIXED_GAUGES = listOf("0105", "015C", "0142")
+
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val dao = ObdDatabase.get(app).dao()
     private val prefs = app.getSharedPreferences("cfg", 0)
@@ -33,6 +35,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val connected = MutableStateFlow(false)
     val dtc = MutableStateFlow<List<String>>(emptyList())
     val retention = MutableStateFlow(prefs.getInt("days", 7))
+
+    val pages = MutableStateFlow(CardPages.decode(prefs.getString("cards", null)))
+    val selected = MutableStateFlow(prefs.getString("big", "010D") ?: "010D")
+
+    fun savePages(new: List<List<String>>) {
+        pages.value = new
+        prefs.edit().putString("cards", CardPages.encode(new)).apply()
+    }
+
+    fun show(pid: String) {
+        selected.value = pid
+        prefs.edit().putString("big", pid).apply()
+    }
 
     init {
         viewModelScope.launch {
@@ -105,8 +120,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         var cycle = 0
         while (currentCoroutineContext().isActive) {
             // نقرأ فقط ما في قائمة المتابعة، ومعها الدورات
-            val wanted = (groups.value.flatMap { it.pidList() } + "010C").distinct()
-            for (pid in wanted) {
+            val big = selected.value
+            val wanted = (listOf(big, "010C") + FIXED_GAUGES + pages.value.flatten() +
+                groups.value.flatMap { it.pidList() }).distinct()
+            // قراءة العداد الكبير تتكرر أكثر من غيرها
+            val order = wanted.filter { it != big }.chunked(3).flatMap { listOf(big) + it }
+            for (pid in order) {
                 val spec = ObdCatalog.specs[pid] ?: continue
                 // غير المدعوم نعيد تجربته كل فترة
                 if ((misses[pid] ?: 0) >= 3 && cycle % 50 != 0) continue

@@ -39,14 +39,11 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 MaterialTheme(colorScheme = darkColorScheme()) {
                     Surface(Modifier.fillMaxSize()) {
-                        var open by rememberSaveable { mutableStateOf<String?>(null) }
-                        Surface(Modifier.safeDrawingPadding()) {
-                            val id = open
-                            if (id == null) DashboardScreen(vm, ::onConnect) { open = it }
-                            else {
-                                BackHandler { open = null }
-                                GroupHistoryScreen(vm, id) { open = null }
-                            }
+                        var screen by rememberSaveable { mutableStateOf("home") }
+                        Surface(Modifier.safeDrawingPadding(), color = ScreenBack) {
+                            val home = { screen = "home" }
+                            BackHandler(enabled = screen != "home") { home() }
+                            AppScreens(vm, screen, ::onConnect, { screen = it }, home)
                         }
                     }
                 }

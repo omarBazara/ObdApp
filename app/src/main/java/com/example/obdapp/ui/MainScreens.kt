@@ -38,29 +38,20 @@ private fun Panel(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-fun DashboardScreen(vm: MainViewModel, onConnect: () -> Unit, onOpenHistory: (String) -> Unit) {
+fun SettingsScreen(vm: MainViewModel, onConnect: () -> Unit, onBack: () -> Unit) {
     val vehicles by vm.vehicles.collectAsState()
     val active by vm.active.collectAsState()
     val groups by vm.groups.collectAsState()
-    val live by vm.live.collectAsState()
     val status by vm.status.collectAsState()
-    val lost by vm.lost.collectAsState()
-    val dtc by vm.dtc.collectAsState()
     val days by vm.retention.collectAsState()
     var renaming by remember { mutableStateOf<VehicleEntity?>(null) }
     var editing by remember { mutableStateOf<TrackedGroupEntity?>(null) }
-    var confirmClear by remember { mutableStateOf(false) }
-    val running = (live["010C"]?.value ?: 0.0) > 400
 
     LazyColumn(
         Modifier.fillMaxSize().padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (lost) item {
-            Surface(color = Color(0xFFB71C1C), shape = MaterialTheme.shapes.medium) {
-                Text("تنبيه: انقطع اتصال البلوتوث", Modifier.fillMaxWidth().padding(12.dp), color = Color.White)
-            }
-        }
+        item { Button(onClick = onBack) { Text("رجوع") } }
         item {
             Panel {
                 Text(status)
@@ -100,41 +91,10 @@ fun DashboardScreen(vm: MainViewModel, onConnect: () -> Unit, onOpenHistory: (St
         items(groups, key = { it.groupId }) { group ->
             Panel {
                 Text(group.titleAr, style = MaterialTheme.typography.titleMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { onOpenHistory(group.groupId) }) { Text("التاريخ والمخطط") }
-                    TextButton(onClick = { editing = group }) { Text("تعديل") }
-                }
-                group.pidList().forEach { pid ->
-                    val spec = ObdCatalog.specs[pid] ?: return@forEach
-                    val r = live[pid]
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(spec.nameAr)
-                        Text(
-                            "${r?.let { fmt(it.value) } ?: "--"} ${spec.unit}",
-                            color = r?.let { alertColor(ObdCatalog.evaluateLevel(pid, it.value, running)) } ?: Color.Gray
-                        )
-                    }
-                }
-            }
-        }
-        item {
-            Panel {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { vm.readDtc() }) { Text("قراءة الأعطال") }
-                    OutlinedButton(onClick = { confirmClear = true }) { Text("مسح الأعطال") }
-                }
-                dtc.forEach { Text(it, color = Color(0xFFFFB74D)) }
+                TextButton(onClick = { editing = group }) { Text("تعديل") }
             }
         }
     }
-
-    if (confirmClear) AlertDialog(
-        onDismissRequest = { confirmClear = false },
-        title = { Text("تحذير قبل المسح") },
-        text = { Text("مسح الأعطال يحذف بياناتها المحفوظة ويصفّر اختبارات الجاهزية، ولا يصلح سببها. اقرأ الأعطال وسجّلها أولاً. تبغى تمسح؟") },
-        confirmButton = { TextButton(onClick = { confirmClear = false; vm.clearDtc() }) { Text("نعم، امسح") } },
-        dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("إلغاء") } }
-    )
 
     renaming?.let { v ->
         var name by remember(v.vin) { mutableStateOf(v.customName) }
@@ -183,20 +143,18 @@ fun DashboardScreen(vm: MainViewModel, onConnect: () -> Unit, onOpenHistory: (St
 }
 
 @Composable
-fun GroupHistoryScreen(vm: MainViewModel, groupId: String, onBack: () -> Unit) {
-    val groups by vm.groups.collectAsState()
+fun HistoryScreen(vm: MainViewModel, title: String, pids: List<String>, onBack: () -> Unit) {
     val active by vm.active.collectAsState()
-    val group = groups.firstOrNull { it.groupId == groupId } ?: return
     val vin = active?.vin ?: ""
-    val flow = remember(vin, group.pids) { vm.history(vin, group.pidList()) }
+    val flow = remember(vin, pids) { vm.history(vin, pids) }
     val rows by flow.collectAsState(initial = emptyList())
 
     LazyColumn(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Button(onClick = onBack) { Text("رجوع") }
-            Text("${group.titleAr} (الأقدم يسار)", style = MaterialTheme.typography.titleLarge)
+            Text("$title (الأقدم يسار)", style = MaterialTheme.typography.titleLarge)
         }
-        items(group.pidList()) { pid ->
+        items(pids) { pid ->
             val spec = ObdCatalog.specs[pid] ?: return@items
             val values = rows.filter { it.pid == pid }.map { it.value }.reversed()
             Panel {

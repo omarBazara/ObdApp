@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.obdapp"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "2.0"
     }
     signingConfigs {
         // توقيع ثابت للتجربة، حتى تتثبت التحديثات فوق النسخة السابقة
